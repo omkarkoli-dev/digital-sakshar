@@ -119,6 +119,14 @@ self.addEventListener('activate', (event) => {
 });
 `;
 
+const STATIC_FILE_MAP = {
+  'index.html': path.join(__dirname, '..', 'index.html'),
+  'css/style.css': path.join(__dirname, '..', 'css', 'style.css'),
+  'js/data.js': path.join(__dirname, '..', 'js', 'data.js'),
+  'js/engine3d.js': path.join(__dirname, '..', 'js', 'engine3d.js'),
+  'js/app.js': path.join(__dirname, '..', 'js', 'app.js')
+};
+
 function isAllowedStaticPath(relPath) {
   if (relPath === 'index.html') return true;
   if (relPath.startsWith('css/') || relPath.startsWith('js/')) {
@@ -152,7 +160,11 @@ function serveStaticFile(res, staticRoot, pathname, req) {
   }
 
   const resolvedRoot = path.resolve(staticRoot);
-  const fullPath = path.resolve(resolvedRoot, normalized);
+  const defaultRoot = path.resolve(path.join(__dirname, '..'));
+  const fullPath =
+    resolvedRoot === defaultRoot && STATIC_FILE_MAP[normalized]
+      ? STATIC_FILE_MAP[normalized]
+      : path.resolve(resolvedRoot, normalized);
   if (!fullPath.startsWith(resolvedRoot + path.sep)) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
