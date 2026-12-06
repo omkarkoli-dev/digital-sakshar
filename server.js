@@ -1,12 +1,18 @@
 'use strict';
 
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { createDatabase } = require('./src/db');
 const { createRequestHandler } = require('./src/routes');
 
 function createApp(options = {}) {
-  const dbPath = options.dbPath || path.join(__dirname, 'data', 'digital-sakshar.db');
+  const dbPath =
+    options.dbPath ||
+    process.env.DB_PATH ||
+    (process.env.VERCEL
+      ? path.join(os.tmpdir(), 'digital-sakshar.db')
+      : path.join(__dirname, 'data', 'digital-sakshar.db'));
   const staticRoot = options.staticRoot || __dirname;
   const store = createDatabase(dbPath);
   const handler = createRequestHandler(store, staticRoot);
@@ -24,7 +30,16 @@ function createApp(options = {}) {
     });
   };
 
-  return { server, store };
+  return { server, store, handler };
+}
+
+let cachedHandler = null;
+
+function appHandler(req, res) {
+  if (!cachedHandler) {
+    cachedHandler = createApp().handler;
+  }
+  return cachedHandler(req, res);
 }
 
 if (require.main === module) {
@@ -44,4 +59,5 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
 }
 
-module.exports = { createApp };
+appHandler.createApp = createApp;
+module.exports = appHandler;

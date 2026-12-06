@@ -269,11 +269,14 @@ describe('Digital Sakshar Full-Stack API & SQLite Integration', () => {
       await new Promise((resolve) => fallbackServer.close(resolve));
     }
 
-    // Verify api/index.js loads cleanly as a serverless handler
+    // Verify both server.js and api/index.js export a valid (req, res) handler
     const prevVercel = process.env.VERCEL;
     process.env.VERCEL = '1';
     try {
+      const rootHandler = require('../server');
       const vercelHandler = require('../api/index');
+      assert.equal(typeof rootHandler, 'function');
+      assert.equal(typeof rootHandler.createApp, 'function');
       assert.equal(typeof vercelHandler, 'function');
     } finally {
       if (prevVercel === undefined) delete process.env.VERCEL;
