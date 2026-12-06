@@ -8,6 +8,6 @@
     "test": "node --test tests/server.test.js"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=20.0.0"
   }
 }

@@ -225,4 +225,59 @@ describe('Digital Sakshar Full-Stack API & SQLite Integration', () => {
     assert.deepEqual(del.json.learner.certificates, []);
     assert.equal(del.json.learner.profile.name, '');
   });
+
+  it('works cleanly with the Vercel serverless entrypoint and JSON fallback store', async () => {
+    const http = require('node:http');
+    const { createJsonStore } = require('../src/jsonStore');
+    const { createRequestHandler } = require('../src/routes');
+
+    const fallbackStore = createJsonStore(':memory:');
+    const fallbackServer = http.createServer(createRequestHandler(fallbackStore));
+    await new Promise((resolve) => fallbackServer.listen(0, '127.0.0.1', resolve));
+    const port = fallbackServer.address().port;
+
+    try {
+      const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+      const healthJson = await healthRes.json();
+      assert.equal(healthRes.status, 200);
+      assert.equal(healthJson.database, 'json-fallback');
+
+      const bootRes = await fetch(`http://127.0.0.1:${port}/api/bootstrap`);
+      const bootJson = await bootRes.json();
+      assert.equal(bootRes.status, 200);
+      assert.equal(bootJson.curriculum.topics.length, 4);
+
+      const learnerCookie = bootRes.headers.get('set-cookie').split(';')[0];
+      const submitRes = await fetch(`http://127.0.0.1:${port}/api/quizzes/computer-basics/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: learnerCookie },
+        body: JSON.stringify({
+          answers: [
+            { questionIndex: 0, selectedId: 'b' },
+            { questionIndex: 1, selectedId: 'b' },
+            { questionIndex: 2, selectedId: 'a' },
+            { questionIndex: 3, selectedId: 'b' },
+            { questionIndex: 4, selectedId: 'b' }
+          ]
+        })
+      });
+      const submitJson = await submitRes.json();
+      assert.equal(submitRes.status, 200);
+      assert.equal(submitJson.passed, true);
+      assert.ok(submitJson.certificate && submitJson.certificate.code);
+    } finally {
+      await new Promise((resolve) => fallbackServer.close(resolve));
+    }
+
+    // Verify api/index.js loads cleanly as a serverless handler
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    try {
+      const vercelHandler = require('../api/index');
+      assert.equal(typeof vercelHandler, 'function');
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  });
 });

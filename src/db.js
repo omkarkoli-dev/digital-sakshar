@@ -1,10 +1,18 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
 const { loadSeedData, seedDatabase } = require('./seed');
+const { createJsonStore } = require('./jsonStore');
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch {
+  DatabaseSync = null;
+}
 
 const SUPPORTED_LANGS = new Set(['en', 'hi', 'mr']);
 const PASS_MARK_PCT = 70;
@@ -34,14 +42,25 @@ function generateCertCode(topicSlug) {
  * Initializes the SQLite database schema, seeds curriculum tables,
  * and exposes high-level persistence & query operations.
  */
-function createDatabase(dbPath = path.join(__dirname, '..', 'data', 'digital-sakshar.db')) {
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+function createDatabase(dbPath) {
+  const resolvedPath =
+    dbPath ||
+    process.env.DB_PATH ||
+    (process.env.VERCEL
+      ? path.join(os.tmpdir(), 'digital-sakshar.db')
+      : path.join(__dirname, '..', 'data', 'digital-sakshar.db'));
+
+  if (!DatabaseSync) {
+    return createJsonStore(resolvedPath);
   }
 
-  const db = new DatabaseSync(dbPath);
+  if (resolvedPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  }
+
+  const db = new DatabaseSync(resolvedPath);
   db.exec('PRAGMA foreign_keys = ON;');
-  if (dbPath !== ':memory:') {
+  if (resolvedPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
   }
 
@@ -680,6 +699,7 @@ function createDatabase(dbPath = path.join(__dirname, '..', 'data', 'digital-sak
   }
 
   return {
+    engine: 'sqlite',
     db,
     getCurriculum,
     getOrCreateLearner,

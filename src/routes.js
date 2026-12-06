@@ -46,6 +46,9 @@ function resolveLearnerId(req) {
 }
 
 function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
   return new Promise((resolve, reject) => {
     let totalBytes = 0;
     const chunks = [];
@@ -192,8 +195,10 @@ function createRequestHandler(store, staticRoot = path.join(__dirname, '..')) {
     }
 
     const { learnerId, isNewCookie } = resolveLearnerId(req);
+    const isHttps = String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https';
+    const cookieAttrs = `HttpOnly; Path=/; SameSite=Lax; Max-Age=31536000${isHttps ? '; Secure' : ''}`;
     const cookieHeader = isNewCookie
-      ? { 'Set-Cookie': `${LEARNER_COOKIE}=${encodeURIComponent(learnerId)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=31536000` }
+      ? { 'Set-Cookie': `${LEARNER_COOKIE}=${encodeURIComponent(learnerId)}; ${cookieAttrs}` }
       : {};
 
     try {
@@ -202,7 +207,7 @@ function createRequestHandler(store, staticRoot = path.join(__dirname, '..')) {
         return sendJson(res, 200, {
           ok: true,
           service: 'digital-sakshar',
-          database: 'sqlite',
+          database: store.engine || 'sqlite',
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
           topicsCount: stats.topicsCount,
           lessonsCount: stats.lessonsCount,
